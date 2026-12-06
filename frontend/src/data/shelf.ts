@@ -3,7 +3,8 @@
 import { apiGet, apiPost, getPresigned, putPresigned } from "./api";
 import type { PresignedUpload } from "./api";
 
-export type FileKind = "musicxml" | "midi" | "audio" | "pdf" | "other";
+export type FileKind =
+  "musicxml" | "midi" | "audio" | "pdf" | "dorico" | "vesp64" | "vep64" | "other";
 
 export type ShelfFile = {
   id: string;
@@ -73,6 +74,9 @@ const KIND_BY_EXTENSION: Record<string, FileKind> = {
   mp3: "audio",
   flac: "audio",
   pdf: "pdf",
+  dorico: "dorico",
+  vesp64: "vesp64",
+  vep64: "vep64",
 };
 
 export function kindOf(filename: string): FileKind {

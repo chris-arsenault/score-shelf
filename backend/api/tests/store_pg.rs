@@ -117,6 +117,50 @@ async fn test_ready_file_only_returns_committed_files() {
 }
 
 #[tokio::test]
+async fn test_native_project_files_are_listed_and_survive_rollback() {
+    let (_container, pool) = database().await;
+    let store = PgShelfStore::new(pool.clone());
+    let mut project = version(
+        "score and playback",
+        &[
+            ("Score.dorico", 10),
+            ("Playback Server.vesp64", 20),
+            ("Strings.vep64", 30),
+        ],
+    );
+    for (file, kind) in
+        project
+            .files
+            .iter_mut()
+            .zip([FileKind::Dorico, FileKind::Vesp64, FileKind::Vep64])
+    {
+        file.kind = kind;
+        file.content_type = "application/octet-stream".to_string();
+    }
+    ready(&store, project.clone()).await;
+    let detail = store.piece_detail(&project.slug).await.unwrap().unwrap();
+    let files = &detail.versions[0].files;
+    assert_eq!(files.len(), 3);
+    for expected in &project.files {
+        let listed = files.iter().find(|file| file.id == expected.id).unwrap();
+        assert_eq!(listed.kind, expected.kind);
+        assert_eq!(listed.filename, expected.filename);
+    }
+
+    sqlx::raw_sql(SHELF_ROLLBACKS[0])
+        .execute(&pool)
+        .await
+        .expect("rollback 003");
+    let detail = store.piece_detail(&project.slug).await.unwrap().unwrap();
+    assert_eq!(detail.versions[0].files.len(), 3);
+    for file in &detail.versions[0].files {
+        assert_eq!(file.kind, FileKind::Other);
+        let downloadable = store.ready_file(file.id).await.unwrap().unwrap();
+        assert_eq!(downloadable.filename, file.filename);
+    }
+}
+
+#[tokio::test]
 async fn test_duplicate_filenames_in_a_version_are_rejected_by_the_schema() {
     let (_container, pool) = database().await;
     let store = PgShelfStore::new(pool);
@@ -222,7 +266,7 @@ async fn test_rollback_of_replacements_restores_unique_numbers() {
     let mut fix = version("fix", &[("a.mid", 6)]);
     fix.replaces = Some(1);
     ready(&store, fix).await;
-    sqlx::raw_sql(SHELF_ROLLBACKS[0])
+    sqlx::raw_sql(SHELF_ROLLBACKS[1])
         .execute(&pool)
         .await
         .expect("rollback 002");

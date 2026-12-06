@@ -18,6 +18,9 @@ pub enum FileKind {
     Midi,
     Audio,
     Pdf,
+    Dorico,
+    Vesp64,
+    Vep64,
     Other,
 }
 
@@ -28,6 +31,9 @@ impl FileKind {
             Self::Midi => "midi",
             Self::Audio => "audio",
             Self::Pdf => "pdf",
+            Self::Dorico => "dorico",
+            Self::Vesp64 => "vesp64",
+            Self::Vep64 => "vep64",
             Self::Other => "other",
         }
     }
@@ -38,6 +44,9 @@ impl FileKind {
             "midi" => Ok(Self::Midi),
             "audio" => Ok(Self::Audio),
             "pdf" => Ok(Self::Pdf),
+            "dorico" => Ok(Self::Dorico),
+            "vesp64" => Ok(Self::Vesp64),
+            "vep64" => Ok(Self::Vep64),
             "other" => Ok(Self::Other),
             other => Err(AppError::Database(format!("unknown file kind {other}"))),
         }
@@ -335,7 +344,19 @@ mod tests {
 
     #[test]
     fn test_file_kind_round_trips() {
-        for kind in [FileKind::Musicxml, FileKind::Midi, FileKind::Audio] {
+        for kind in [
+            FileKind::Musicxml,
+            FileKind::Midi,
+            FileKind::Audio,
+            FileKind::Pdf,
+            FileKind::Dorico,
+            FileKind::Vesp64,
+            FileKind::Vep64,
+            FileKind::Other,
+        ] {
+            let value = serde_json::to_value(kind).unwrap();
+            assert_eq!(value, kind.as_str());
+            assert_eq!(serde_json::from_value::<FileKind>(value).unwrap(), kind);
             assert_eq!(FileKind::parse(kind.as_str()).unwrap(), kind);
         }
         assert!(FileKind::parse("exe").is_err());

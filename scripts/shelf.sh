@@ -72,6 +72,9 @@ kind_of() {
     *.mp3) echo "audio audio/mpeg" ;;
     *.flac) echo "audio audio/flac" ;;
     *.pdf) echo "pdf application/pdf" ;;
+    *.dorico) echo "dorico application/octet-stream" ;;
+    *.vesp64) echo "vesp64 application/octet-stream" ;;
+    *.vep64) echo "vep64 application/octet-stream" ;;
     *) echo "other application/octet-stream" ;;
   esac
 }

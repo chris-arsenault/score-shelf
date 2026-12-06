@@ -5,6 +5,11 @@ publishes each MusicXML/MIDI export as a numbered version of a piece; the
 owner browses and downloads versions on a phone and uploads hand edits back
 as owner versions for the agent to pull.
 
+Dorico projects (`.dorico`), Vienna Ensemble Pro server projects (`.vesp64`)
+and instance projects (`.vep64`) can be uploaded or published alongside
+MusicXML and MIDI in the same version. Select a filename to download it and
+open it in its desktop application.
+
 ## Score previews
 
 Open a piece and select **Preview** beside a MusicXML file (`.musicxml`,

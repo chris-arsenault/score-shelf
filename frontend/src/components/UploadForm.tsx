@@ -39,7 +39,7 @@ export function UploadForm({ slug, onUploaded }: Props) {
         <input
           type="file"
           multiple
-          accept=".musicxml,.xml,.mxl,.mid,.midi,.pdf"
+          accept=".musicxml,.xml,.mxl,.mid,.midi,.pdf,.dorico,.vesp64,.vep64"
           onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
         />
       </label>

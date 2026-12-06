@@ -39,7 +39,12 @@ describe("api requests", () => {
 });
 
 describe("uploadVersion", () => {
-  it("creates the version, uploads each file to its presigned URL, then commits", async () => {
+  it.each([
+    ["edit.musicxml", "musicxml", "application/vnd.recordare.musicxml+xml"],
+    ["Edited Score.DORICO", "dorico", "application/octet-stream"],
+    ["Playback Server.VESP64", "vesp64", "application/octet-stream"],
+    ["Strings.VEP64", "vep64", "application/octet-stream"],
+  ])("uploads %s to its presigned URL before committing", async (filename, kind, contentType) => {
     const calls = fakeFetch([
       {
         status: 201,
@@ -49,7 +54,7 @@ describe("uploadVersion", () => {
           uploads: [
             {
               file_id: "f-1",
-              filename: "edit.musicxml",
+              filename,
               upload: { url: "https://s3.test/key", method: "PUT", headers: { a: "b" } },
             },
           ],
@@ -58,13 +63,19 @@ describe("uploadVersion", () => {
       { status: 200 },
       { status: 200, body: {} },
     ]);
-    const file = new File(["<score/>"], "edit.musicxml");
+    const file = new File(["fixture"], filename);
     const number = await uploadVersion("boreal_pocket", "bar 12 fix", [file]);
     expect(number).toBe(4);
     const created = JSON.parse(String(calls[0].init?.body));
-    expect(created.files[0]).toMatchObject({ filename: "edit.musicxml", kind: "musicxml" });
+    expect(created.files[0]).toEqual({
+      filename,
+      kind,
+      content_type: contentType,
+      size_bytes: file.size,
+    });
     expect(calls[1].url).toBe("https://s3.test/key");
     expect(calls[1].init?.method).toBe("PUT");
+    expect(calls[1].init?.body).toBe(file);
     expect(calls[2].url.endsWith("/versions/v-1/commit")).toBe(true);
   });
 

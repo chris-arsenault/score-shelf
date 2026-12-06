@@ -15,12 +15,14 @@ use crate::store::{
 use crate::store_pg_read;
 
 /// Forward migrations, in the order they apply.
-pub const SHELF_MIGRATIONS: [&str; 2] = [
+pub const SHELF_MIGRATIONS: [&str; 3] = [
     include_str!("../../../db/migrations/001_create_shelf.sql"),
     include_str!("../../../db/migrations/002_replace_and_retire_versions.sql"),
+    include_str!("../../../db/migrations/003_native_project_file_kinds.sql"),
 ];
 /// Rollbacks, in the order they apply (newest first).
-pub const SHELF_ROLLBACKS: [&str; 2] = [
+pub const SHELF_ROLLBACKS: [&str; 3] = [
+    include_str!("../../../db/migrations/rollback/003_native_project_file_kinds.sql"),
     include_str!("../../../db/migrations/rollback/002_replace_and_retire_versions.sql"),
     include_str!("../../../db/migrations/rollback/001_create_shelf.sql"),
 ];
@@ -316,11 +318,16 @@ mod tests {
 
     #[test]
     fn test_migration_and_rollback_cover_all_tables() {
+        let mut rollbacks = SHELF_ROLLBACKS.iter().rev();
+        let initial_rollback = rollbacks.next().unwrap();
         for table in ["pieces", "versions", "version_files"] {
             assert!(SHELF_MIGRATIONS[0].contains(&format!("CREATE TABLE {table}")));
-            assert!(SHELF_ROLLBACKS[1].contains(&format!("DROP TABLE IF EXISTS {table}")));
+            assert!(initial_rollback.contains(&format!("DROP TABLE IF EXISTS {table}")));
         }
         assert!(SHELF_MIGRATIONS[1].contains("replaces_version_id"));
-        assert!(SHELF_ROLLBACKS[0].contains("DROP COLUMN IF EXISTS replaces_version_id"));
+        assert!(rollbacks
+            .next()
+            .unwrap()
+            .contains("DROP COLUMN IF EXISTS replaces_version_id"));
     }
 }
