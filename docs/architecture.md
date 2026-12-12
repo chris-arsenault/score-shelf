@@ -9,7 +9,7 @@ versions from the dev box; the owner downloads them and uploads hand edits.
 | Component                   | Responsibility                                                                 |
 | --------------------------- | ------------------------------------------------------------------------------ |
 | `backend/api`               | Rust HTTP Lambda: auth decisions, validation, PostgreSQL store, S3 presigning   |
-| `frontend/`                 | Vite React SPA: sign-in with TOTP, piece list, versions, score previews, downloads, uploads |
+| `frontend/`                 | Vite React SPA: sign-in through the pool's managed login, piece list, versions, score previews, downloads, uploads |
 | `db/migrations/`            | `pieces`, `versions`, `version_files`                                           |
 | `infrastructure/terraform/` | Website, API, Cognito app client, private bucket, runtime config, alarms        |
 | `scripts/shelf.sh`          | Publisher client: client-credentials token, publish (or replace), retire, list, pull |

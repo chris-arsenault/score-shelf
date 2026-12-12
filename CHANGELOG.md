@@ -7,6 +7,7 @@ All notable user-visible changes are recorded here.
 ### Shelf
 
 - Added browser score previews for MusicXML and compressed MXL files, with a wide desktop viewer, zoom controls and downloads. Phones use a full-screen viewer with scrolling.
+- Sign-in goes through the shared Ahara sign-in pages, so one Ahara sign-in (and its MFA, including first-time authenticator setup) covers the shelf. The app's own password and code forms are gone.
 
 ## v0.2.0 - 2026-09-27
 

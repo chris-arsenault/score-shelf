@@ -1,206 +1,87 @@
-import { CognitoUserPool, CognitoUser, AuthenticationDetails } from "amazon-cognito-identity-js";
-import type { CognitoUserSession, IAuthenticationCallback } from "amazon-cognito-identity-js";
+import { UserManager, WebStorageStateStore, type User } from "oidc-client-ts";
 import { config } from "./config";
 
-export const MFA_ENROLLMENT_URL = "https://mail.ahara.io";
+// Sign-in runs on the shared Ahara pool's managed login pages, so one sign-in
+// (and its MFA) covers every Ahara app. The API accepts this client's access
+// token only (backend/api/src/auth.rs).
 
-export type SoftwareTokenMfaChallenge = {
-  kind: "softwareTokenMfa";
-  username: string;
-  submitCode: (code: string) => Promise<CognitoUserSession>;
-};
+let manager: UserManager | undefined;
+let callback: Promise<User> | undefined;
 
-export type MfaSetupRedirect = {
-  username: string;
-  enrollmentUrl: string;
-};
+const siteRoot = () => `${window.location.origin}/`;
 
-export type SignInResult =
-  | {
-      status: "signedIn";
-      username: string;
-      session: CognitoUserSession;
-    }
-  | {
-      status: "softwareTokenMfaRequired";
-      challenge: SoftwareTokenMfaChallenge;
-    }
-  | {
-      status: "mfaSetupRequired";
-      redirect: MfaSetupRedirect;
-    };
-
-const getUserPool = () => {
-  if (!config.cognitoUserPoolId || !config.cognitoClientId) {
-    throw new Error("Missing Cognito configuration");
+const userManager = () => {
+  if (!config.authIssuer || !config.authDomain || !config.cognitoClientId) {
+    throw new Error("Missing sign-in configuration");
   }
-  return new CognitoUserPool({
-    UserPoolId: config.cognitoUserPoolId,
-    ClientId: config.cognitoClientId,
+  manager ??= new UserManager({
+    authority: config.authIssuer,
+    client_id: config.cognitoClientId,
+    redirect_uri: siteRoot(),
+    response_type: "code",
+    scope: "openid email profile",
+    userStore: new WebStorageStateStore({ store: window.localStorage }),
+    automaticSilentRenew: true,
   });
+  return manager;
 };
 
-const getCurrentUser = () => {
-  try {
-    return getUserPool().getCurrentUser();
-  } catch {
-    return null;
-  }
+const isSignInCallback = () => {
+  const params = new URLSearchParams(window.location.search);
+  return params.has("code") && params.has("state");
 };
 
-const normalizeError = (error: unknown) => {
-  if (error instanceof Error) return error;
-  if (
-    typeof error === "object" &&
-    error !== null &&
-    "message" in error &&
-    typeof error.message === "string"
-  ) {
-    return new Error(error.message);
-  }
-  return new Error(String(error));
+// The sign-in state carries the page (including its hash route) to return to.
+const finishSignIn = async (users: UserManager) => {
+  // One exchange per redirect, even when React mounts the app twice.
+  callback ??= users.signinRedirectCallback();
+  const user = await callback;
+  const returnTo = typeof user.state === "string" && user.state.startsWith("/") ? user.state : "/";
+  window.history.replaceState(null, "", returnTo);
+  return user;
 };
 
-const readOtpCode = (rawCode: string) => {
-  const code = rawCode.replace(/\s+/g, "");
-  if (!/^\d{6}$/.test(code)) {
-    throw new Error("Enter the 6-digit authenticator code.");
-  }
-  return code;
+/**
+ * Finishes a redirect back from the sign-in page, then returns the stored
+ * user, renewing it through its refresh token when it has expired.
+ */
+export const loadUser = async (): Promise<User | null> => {
+  const users = userManager();
+  if (isSignInCallback()) return finishSignIn(users);
+  const user = await users.getUser();
+  if (!user || !user.expired) return user;
+  return users.signinSilent().catch(() => null);
 };
 
-const completeSoftwareTokenMfa = (
-  user: CognitoUser,
-  rawCode: string
-): Promise<CognitoUserSession> => {
-  return new Promise((resolve, reject) => {
-    let code: string;
-    try {
-      code = readOtpCode(rawCode);
-    } catch (error) {
-      reject(normalizeError(error));
-      return;
-    }
-    user.sendMFACode(
-      code,
-      {
-        onSuccess: resolve,
-        onFailure: (error: unknown) => reject(normalizeError(error)),
-      },
-      "SOFTWARE_TOKEN_MFA"
-    );
+export const signIn = () =>
+  userManager().signinRedirect({
+    state: `${window.location.pathname}${window.location.search}${window.location.hash}`,
   });
+
+export const signOut = async () => {
+  await userManager().removeUser();
+  const logout = new URL(`https://${config.authDomain}/logout`);
+  logout.searchParams.set("client_id", config.cognitoClientId);
+  logout.searchParams.set("logout_uri", siteRoot());
+  window.location.assign(logout.toString());
 };
 
-const createSoftwareTokenMfaChallenge = (
-  user: CognitoUser,
-  username: string
-): SoftwareTokenMfaChallenge => ({
-  kind: "softwareTokenMfa",
-  username,
-  submitCode: (code) => completeSoftwareTokenMfa(user, code),
-});
-
-const createMfaSetupRedirect = (username: string): MfaSetupRedirect => ({
-  username,
-  enrollmentUrl: MFA_ENROLLMENT_URL,
-});
-
-const unsupportedSmsMfa = () =>
-  new Error("SMS MFA is not supported. Use an authenticator app code.");
-
-type AuthCallbackConfig = {
-  user: CognitoUser;
-  username: string;
-  resolve: (result: SignInResult) => void;
-  reject: (error: Error) => void;
-};
-
-const createAuthCallbacks = ({
-  user,
-  username,
-  resolve,
-  reject,
-}: AuthCallbackConfig): IAuthenticationCallback => {
-  const onSuccess = (session: CognitoUserSession) =>
-    resolve({ status: "signedIn", username, session });
-  const onFailure = (error: unknown) => reject(normalizeError(error));
-  const resolveTotpChallenge = () =>
-    resolve({
-      status: "softwareTokenMfaRequired",
-      challenge: createSoftwareTokenMfaChallenge(user, username),
-    });
-
-  return {
-    onSuccess,
-    onFailure,
-    newPasswordRequired: () => reject(new Error("Password reset is required before signing in.")),
-    mfaRequired: () => reject(unsupportedSmsMfa()),
-    totpRequired: resolveTotpChallenge,
-    customChallenge: () => reject(new Error("Custom auth challenges are not supported.")),
-    mfaSetup: () =>
-      resolve({
-        status: "mfaSetupRequired",
-        redirect: createMfaSetupRedirect(username),
-      }),
-    selectMFAType: () => {
-      user.sendMFASelectionAnswer("SOFTWARE_TOKEN_MFA", {
-        onSuccess,
-        onFailure,
-        mfaRequired: () => reject(unsupportedSmsMfa()),
-        totpRequired: resolveTotpChallenge,
-      });
-    },
+export const onUserChanged = (listener: (user: User | null) => void) => {
+  const users = userManager();
+  const loaded = (user: User) => listener(user);
+  const removed = () => listener(null);
+  users.events.addUserLoaded(loaded);
+  users.events.addUserUnloaded(removed);
+  users.events.addSilentRenewError(removed);
+  return () => {
+    users.events.removeUserLoaded(loaded);
+    users.events.removeUserUnloaded(removed);
+    users.events.removeSilentRenewError(removed);
   };
-};
-
-export const signIn = (username: string, password: string): Promise<SignInResult> => {
-  const authenticationDetails = new AuthenticationDetails({
-    Username: username,
-    Password: password,
-  });
-
-  const user = new CognitoUser({
-    Username: username,
-    Pool: getUserPool(),
-  });
-
-  return new Promise((resolve, reject) => {
-    user.authenticateUser(
-      authenticationDetails,
-      createAuthCallbacks({
-        user,
-        username,
-        resolve,
-        reject,
-      })
-    );
-  });
-};
-
-export const signOut = () => {
-  const user = getCurrentUser();
-  user?.signOut();
 };
 
 /** The Cognito access token for API calls, or null when signed out. */
 export const getAccessToken = async (): Promise<string | null> => {
-  const session = await getSession();
-  return session?.getAccessToken().getJwtToken() ?? null;
-};
-
-export const getSession = (): Promise<CognitoUserSession | null> => {
-  const user = getCurrentUser();
-  if (!user) {
-    return Promise.resolve(null);
-  }
-  return new Promise((resolve) => {
-    user.getSession((error: Error | null, session: CognitoUserSession | null) => {
-      if (error || !session) {
-        resolve(null);
-        return;
-      }
-      resolve(session);
-    });
-  });
+  const user = await loadUser();
+  return user?.access_token ?? null;
 };

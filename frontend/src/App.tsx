@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
-import { getSession, signOut } from "./auth";
+import { loadUser, onUserChanged, signOut } from "./auth";
 import { useHashRoute } from "./hooks";
 import { PieceView } from "./views/PieceView";
 import { PiecesView } from "./views/PiecesView";
@@ -10,29 +10,38 @@ type SessionState = "checking" | "signedIn" | "signedOut";
 
 export function App() {
   const [session, setSession] = useState<SessionState>("checking");
-  const route = useHashRoute();
 
-  const refreshSession = useCallback(() => {
-    getSession()
-      .then((current) => setSession(current ? "signedIn" : "signedOut"))
-      .catch(() => setSession("signedOut"));
+  useEffect(() => {
+    const apply = (user: unknown) => setSession(user ? "signedIn" : "signedOut");
+    loadUser()
+      .then(apply)
+      .catch((error: unknown) => {
+        console.error(error);
+        setSession("signedOut");
+      });
+    return onUserChanged(apply);
   }, []);
 
-  useEffect(refreshSession, [refreshSession]);
-
   if (session === "checking") return null;
-  if (session === "signedOut") return <SignInView onSignedIn={refreshSession} />;
+  if (session === "signedOut") return <SignInView />;
 
   const handleSignOut = () => {
-    signOut();
     setSession("signedOut");
+    signOut().catch((error: unknown) => console.error(error));
   };
+
+  return <Shelf onSignOut={handleSignOut} />;
+}
+
+// Mounted after sign-in, so the route reads the hash the sign-in restored.
+function Shelf({ onSignOut }: { onSignOut: () => void }) {
+  const route = useHashRoute();
 
   return (
     <>
       <nav className="topbar">
         <a href="#/">Score Shelf</a>
-        <button type="button" className="btn btn-quiet" onClick={handleSignOut}>
+        <button type="button" className="btn btn-quiet" onClick={onSignOut}>
           Sign out
         </button>
       </nav>

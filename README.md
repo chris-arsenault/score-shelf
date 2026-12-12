@@ -27,7 +27,7 @@ the score. Engraving may differ from your notation editor.
 
 | Part | What it is |
 | --- | --- |
-| Frontend | Vite + React SPA (`frontend/`), phone-first, Cognito sign-in with TOTP |
+| Frontend | Vite + React SPA (`frontend/`), phone-first, sign-in through the shared pool's managed login |
 | API | One Rust Lambda (`backend/api`) behind the shared Ahara ALB |
 | Data | Shared PostgreSQL (`score_shelf` database) for pieces, versions and files |
 | Files | Private S3 bucket `score-shelf-files`; all transfers use presigned URLs |
