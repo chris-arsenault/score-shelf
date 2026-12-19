@@ -37,6 +37,8 @@ impl Principal {
     }
 }
 
+const APP_KEY: &str = "score-shelf-app";
+
 #[derive(Deserialize)]
 struct Claims {
     token_use: Option<String>,
@@ -44,6 +46,8 @@ struct Claims {
     scope: Option<String>,
     username: Option<String>,
     sub: Option<String>,
+    #[serde(default)]
+    ahara_apps: Vec<String>,
 }
 
 pub fn principal_from_authorization(
@@ -75,6 +79,11 @@ fn principal_from_claims(claims: Claims, config: &AuthConfig) -> AppResult<Princ
         ));
     }
     if client_id == config.app_client_id {
+        if !claims.ahara_apps.iter().any(|app| app == APP_KEY) {
+            return Err(AppError::Forbidden(
+                "token lacks score-shelf access".to_string(),
+            ));
+        }
         let username = claims
             .username
             .or(claims.sub)
@@ -127,7 +136,8 @@ pub(crate) mod tests {
 
     pub(crate) fn owner_bearer() -> String {
         bearer(serde_json::json!({
-            "token_use": "access", "client_id": "app-client", "username": "chris"
+            "token_use": "access", "client_id": "app-client",
+            "username": "chris", "ahara_apps": ["score-shelf-app"]
         }))
     }
 
@@ -170,6 +180,15 @@ pub(crate) mod tests {
     fn test_other_platform_clients_are_forbidden() {
         let header = bearer(serde_json::json!({
             "token_use": "access", "client_id": "tastebase-app", "username": "chris"
+        }));
+        assert!(matches!(principal(&header), Err(AppError::Forbidden(_))));
+    }
+
+    #[test]
+    fn test_app_client_without_app_grant_is_forbidden() {
+        let header = bearer(serde_json::json!({
+            "token_use": "access", "client_id": "app-client",
+            "username": "someone", "ahara_apps": ["pathiel"]
         }));
         assert!(matches!(principal(&header), Err(AppError::Forbidden(_))));
     }

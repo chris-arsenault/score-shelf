@@ -23,8 +23,10 @@ locals {
     OTEL_TRACES_EXPORTER        = "otlp"
   }
 
+  web_client_id = nonsensitive(data.aws_ssm_parameter.web_client_id.value)
+
   api_env = merge(local.db_env, local.otel_env, {
-    COGNITO_CLIENT_ID      = module.cognito_app.client_id
+    COGNITO_CLIENT_ID      = local.web_client_id
     PUBLISHER_CLIENT_ID    = nonsensitive(data.aws_ssm_parameter.publisher_client_id.value)
     PUBLISHER_SCOPE        = nonsensitive(data.aws_ssm_parameter.publisher_scope.value)
     FILES_BUCKET           = aws_s3_bucket.files.id
